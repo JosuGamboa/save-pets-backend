@@ -1,34 +1,48 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.orm import Session
+from database import engine, get_db
+import models
+import schemas
 
-# Creamos la aplicación
-app = FastAPI(
-    title="Save Pets API",
-    description="El cerebro detrás de la plataforma Save Pets",
-    version="1.0.0"
-)
+# Crea las tablas en PostgreSQL si no existen
+models.Base.metadata.create_all(bind=engine)
 
-# Le damos permiso a tu React (que corre en el puerto 5173) para conectarse aquí
+app = FastAPI(title="Save Pets API")
+
+# --- NUEVO: CONFIGURACIÓN DE CORS (El permiso VIP para React) ---
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"], # Si luego lo subes a internet, aquí pones tu dominio .com
+    allow_origins=["http://localhost:5173"], # Tu puerto exacto de React
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["*"], # Permite todos los métodos (GET, POST, PUT, DELETE)
+    allow_headers=["*"], # Permite todos los encabezados
 )
 
-# --- RUTAS DE PRUEBA ---
+# --- RUTA 1: CREAR UN NUEVO USUARIO (POST) ---
+@app.post("/usuarios/", response_model=schemas.UsuarioResponse)
+def crear_usuario(usuario: schemas.UsuarioCreate, db: Session = Depends(get_db)):
+    # 1. Revisamos si el correo ya existe para no tener duplicados
+    usuario_existente = db.query(models.Usuario).filter(models.Usuario.correo == usuario.correo).first()
+    if usuario_existente:
+        raise HTTPException(status_code=400, detail="Este correo ya está registrado en Save Pets")
+    
+    # 2. Preparamos los datos para guardarlos en la tabla
+    nuevo_usuario = models.Usuario(
+        nombre_completo=usuario.nombre_completo,
+        correo=usuario.correo,
+        nombre_mascota=usuario.nombre_mascota
+    )
+    
+    # 3. Guardamos en la base de datos
+    db.add(nuevo_usuario)
+    db.commit()
+    db.refresh(nuevo_usuario)
+    
+    return nuevo_usuario
 
-@app.get("/")
-def ruta_principal():
-    return {"mensaje": "¡El cerebro de Save Pets está en línea! 🧠🐾"}
-
-@app.get("/api/usuarios-free")
-def obtener_usuarios_free():
-    # Más adelante, aquí haremos el "SELECT * FROM usuarios" hacia PostgreSQL.
-    # Por ahora, devolvemos esta lista para que tu React la consuma.
-    return [
-        {"id": 1, "nombre": "Carlos Mendoza", "mascota": "Max (Golden)", "estado": "Activo"},
-        {"id": 2, "nombre": "Lucía Fernández", "mascota": "Luna (Gato)", "estado": "Límite Alcanzado"},
-        {"id": 3, "nombre": "Roberto Gómez", "mascota": "Rocky (Bulldog)", "estado": "Activo"}
-    ]
+# --- RUTA 2: VER TODOS LOS USUARIOS (GET) ---
+@app.get("/usuarios/", response_model=list[schemas.UsuarioResponse])
+def leer_usuarios(db: Session = Depends(get_db)):
+    usuarios = db.query(models.Usuario).all()
+    return usuarios
