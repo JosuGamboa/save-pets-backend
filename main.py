@@ -1,6 +1,7 @@
-from fastapi import FastAPI, Depends, HTTPException, File, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Depends, HTTPException, File, UploadFile, WebSocket, WebSocketDisconnect, Form
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
+from fastapi.responses import JSONResponse
 from database import engine, get_db
 import models
 import schemas
@@ -8,6 +9,9 @@ import shutil
 import os
 import time
 import json 
+import requests
+import base64
+import io
 
 # Crea las tablas en PostgreSQL si no existen
 models.Base.metadata.create_all(bind=engine)
@@ -22,6 +26,14 @@ app.add_middleware(
     allow_methods=["*"], 
     allow_headers=["*"], 
 )
+
+# ==========================================
+# 🔑 CONFIGURACIÓN DE HUGGING FACE (IA)
+# ==========================================
+HF_API_URL = ""
+# OJO: Asegúrate de que este token tenga el permiso "Make calls to Inference Providers"
+HF_TOKEN = "" 
+HEADERS = {"Authorization": f"Bearer {HF_TOKEN}"}
 
 # --- DIRECTOR DE ORQUESTA (WebSocket Manager) ---
 class ConnectionManager:
@@ -99,6 +111,51 @@ def crear_producto(producto: schemas.ProductoCreate, db: Session = Depends(get_d
 def leer_productos(db: Session = Depends(get_db)):
     productos = db.query(models.Producto).all()
     return productos
+
+
+# ==========================================
+# 🎨 RUTA PUENTE: IA DE EDICIÓN DE MASCOTAS (QWEN)
+# ==========================================
+@app.post("/api/v1/editar-mascota", tags=["IA"])
+async def editar_imagen_ia(
+    prompt: str = Form(...), 
+    imagen: UploadFile = File(...) 
+):
+    print(f"🚀 Iniciando puente con Hugging Face. Instrucción: {prompt}")
+    
+    try:
+        image_bytes = await imagen.read()
+
+        payload = {
+            "inputs": {
+                "image": base64.b64encode(image_bytes).decode("utf-8"),
+                "prompt": prompt
+            }
+        }
+
+        print("🪄 Enviando a la nube de Hugging Face... (Puede tardar si el modelo está despertando)")
+        respuesta_hf = requests.post(HF_API_URL, headers=HEADERS, json=payload)
+
+        if respuesta_hf.status_code != 200:
+            error_msg = respuesta_hf.json()
+            if "estimated_time" in error_msg:
+                tiempo = error_msg["estimated_time"]
+                raise Exception(f"El modelo se está despertando. Intenta de nuevo en {tiempo:.0f} segundos.")
+            raise Exception(f"Error de HF: {error_msg}")
+
+        imagen_editada_b64 = base64.b64encode(respuesta_hf.content).decode("utf-8")
+
+        print("✅ ¡Imagen editada con éxito y lista para volver a la App!")
+        
+        return JSONResponse(content={
+            "status": "success",
+            "message": "Magia aplicada con éxito",
+            "image_base64": imagen_editada_b64 
+        })
+
+    except Exception as e:
+        print(f"❌ Error en el puente: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ==========================================
