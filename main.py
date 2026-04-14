@@ -2,6 +2,9 @@ from fastapi import FastAPI, Depends, HTTPException, File, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from database import engine, get_db
+from roboflow_service import analizar_imagen
+import shutil
+import requests
 import models
 import schemas
 import shutil
@@ -165,3 +168,11 @@ async def websocket_endpoint(websocket: WebSocket):
     except WebSocketDisconnect:
         manager.disconnect(websocket)
         print("📴 Un cliente se ha desconectado.")
+
+
+# (Integracion de FastAPI con la backend)
+@app.post("/roboflow")
+async def roboflow(file: UploadFile = File(...)):
+    image_bytes = await file.read()
+    resultado = analizar_imagen(image_bytes)
+    return resultado
