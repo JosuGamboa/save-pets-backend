@@ -2,7 +2,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 # 🚨 IMPORTANTE: Cambia "tu_contraseña" por la clave que usas para entrar a pgAdmin
-SQLALCHEMY_DATABASE_URL = "postgresql://postgres:Admin123@localhost:5432/savepets_db"
+SQLALCHEMY_DATABASE_URL = "sqlite:///./savepets.db"
 
 # Creamos el motor de la base de datos
 engine = create_engine(SQLALCHEMY_DATABASE_URL)

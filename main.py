@@ -1,5 +1,7 @@
 from fastapi import FastAPI, Depends, HTTPException, File, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, File, UploadFile, Form
+import requests, shutil, os
 from sqlalchemy.orm import Session
 from database import engine, get_db
 import models
@@ -105,25 +107,37 @@ def leer_productos(db: Session = Depends(get_db)):
 # 🤖 RUTAS ORIGINALES: ESCÁNER IA PARA FLUTTER
 # ==========================================
 @app.post("/api/v1/analizar-mascota")
-async def analizar_mascota(imagen: UploadFile = File(...)):
+async def analizar_mascota(
+    imagen: UploadFile = File(...),
+    prompt: str = Form(...)
+):
     try:
+        # Guardar temporalmente la imagen
         file_location = f"temp_{imagen.filename}"
         with open(file_location, "wb") as buffer:
             shutil.copyfileobj(imagen.file, buffer)
-        
+
         print(f"📸 ¡Foto recibida desde Flutter!: {imagen.filename}")
-        time.sleep(2) # Simulación
+        print(f"🎨 Prompt recibido: {prompt}")
+
+        # Llamada a Hugging Face (ejemplo con texto, ajusta según tu modelo)
+        response = requests.post(
+            "https://api-inference.huggingface.co/models/TU-MODELO",
+            headers={"Authorization": f"Bearer TU_TOKEN"},
+            json={"inputs": prompt}
+        )
         
+        # Limpieza
         if os.path.exists(file_location):
             os.remove(file_location)
-            
+
         return {
-            "status": "success", 
-            "message": "¡Conexión exitosa! Python recibió la foto de tu mascota.",
-            "filename": imagen.filename
+            "status": "success",
+            "message": "Procesado correctamente",
+            "huggingface_result": response.json()
         }
     except Exception as e:
-        return {"status": "error", "message": f"Error: {str(e)}"}
+        return {"status": "error", "message": str(e)}
 
 
 # ==========================================
